@@ -3,18 +3,29 @@
 /*bloqueamos INSERT em Avaliacao se não existir 
 um Item_Pedido (via Pedido com status entregue) daquele sku pra aquele 
 id_cliente.*/
-CREATE OR REPLACE FUNCTION nome_funcao()
+CREATE OR REPLACE FUNCTION verifica_avaliacao()
 RETURNS TRIGGER AS 
 $$
 DECLARE
 BEGIN
+
+	IF NOT EXISTS (
+		SELECT 1 FROM Item_Pedido ip
+		JOIN Pedido p ON ip.id_pedido = p.id_pedido
+		WHERE LOWER(p.status) = 'entregue' 
+		AND ip.sku = NEW.sku AND p.id_cliente_entrega = NEW.id_cleinte 
+	) THEN
+		RAISE EXCEPTION	'O cliente % não comprou o item %, logo não pode fazer a avaliação!', NEW.id_cliente, NEW.sku;
+	END IF;
+
+	RETURN NEW;
 END;
 $$
 LANGUAGE plpgsql;
-CREATE TRIGGER trg_nome_funcao
---adiciona before ou after
+CREATE TRIGGER trg_verifica_avaliacao
+BEFORE INSERT ON Avaliacao
 FOR EACH ROW
-EXECUTE PROCEDURE nome_funcao();
+EXECUTE FUNCTION verifica_avaliacao();
 
 --02 KARLA: Cupom válido e com saldo de uso
 /*antes de aceitar um id_cupom num Pedido, checamos validade >= hoje e 
@@ -61,7 +72,7 @@ LANGUAGE plpgsql;
 CREATE TRIGGER trg_validade_cupom
 BEFORE INSERT OR UPDATE OF id_cupom ON Pedido
 FOR EACH ROW
-EXECUTE PROCEDURE validade_cupom();
+EXECUTE FUNCTION validade_cupom();
 
 --03 VITOR: Estoque suficiente
 /*bloquear INSERT em Item_Pedido se quantidade pedida > Produto.qtde_estoque disponível.*/
@@ -88,7 +99,7 @@ LANGUAGE plpgsql;
 CREATE TRIGGER trg_verifica_estoque
 BEFORE INSERT ON Item_Pedido
 FOR EACH ROW
-EXECUTE PROCEDURE verifica_estoque();
+EXECUTE FUNCTION verifica_estoque();
 
 --04 KARLA: Baixa de estoque automática 
 /*ao inserir uma linha em Item_Pedido, decrementamos Produto.qtde_estoque 
@@ -109,7 +120,7 @@ $$
 LANGUAGE plpgsql;
 CREATE TRIGGER trg_atualiza_estoque
 FOR EACH ROW
-EXECUTE PROCEDURE atualiza_estoque();
+EXECUTE FUNCTION atualiza_estoque();
 
 --05 KARLA: Histórico de preço automático
 /*sempre que Produto.preco_venda for alterado (UPDATE), inserimos automaticamente 
@@ -124,20 +135,25 @@ $$
 LANGUAGE plpgsql;
 CREATE TRIGGER trg_adiciona_historico_automatico
 FOR EACH ROW
-EXECUTE PROCEDURE adiciona_historico_automatico();
+EXECUTE FUNCTION adiciona_historico_automatico();
 
 --06 VITOR: Status do pedido reagindo a eventos de entrega
 /*ao inserir um novo EventoEntrega com tipo_evento = 'entregue', 
 atualizamos automaticamente Pedido.status para entregue.*/
-CREATE OR REPLACE FUNCTION nome_funcao()
+CREATE OR REPLACE FUNCTION atualiza_status_pedido()
 RETURNS TRIGGER AS 
 $$
 DECLARE
 BEGIN
+
+	UPDATE Pedido SET status = 'entregue' WHERE NEW.id_pedido = id_pedido;
+	RETURN NEW;
+
 END;
 $$
 LANGUAGE plpgsql;
-CREATE TRIGGER trg_nome_funcao
---adiciona before ou after
+CREATE TRIGGER trg_atualiza_status_pedido
+AFTER INSERT ON Evento_Entrega
 FOR EACH ROW
-EXECUTE PROCEDURE nome_funcao();
+WHEN (LOWER(NEW.tipo_evento) = 'entregue')
+EXECUTE FUNCTION atualiza_status_pedido();
