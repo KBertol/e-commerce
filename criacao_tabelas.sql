@@ -65,7 +65,7 @@ CREATE TABLE Endereco(
 
 CREATE TABLE Cupom(
 	id_cupom SERIAL PRIMARY KEY,
-	codigo VARCHAR(20),
+	codigo VARCHAR(20) UNIQUE NOT NULL,
 	valor NUMERIC,
 	tipo_desconto VARCHAR(50),
 	validade DATE,
