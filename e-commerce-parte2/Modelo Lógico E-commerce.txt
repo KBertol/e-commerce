@@ -1,0 +1,30 @@
+Modelo Lógico E-commerce
+
+Categoria(#id_categoria, nome, &id_categoria_pai)
+
+Produto(#sku, nome, decscricao, marca, peso, altura, largura, profundidade, preco_custo, preco_venda, desconto, qtde_estoque, tamanho, cor, &id_categoria, [&sku_produto_principal])
+
+Foto(#id_foto, url, descricao, #&sku)
+
+Historico_Preco(#data_vigencia, #&sku, preco)
+
+Cliente(#id_cliente, nome, cpf, data_nascim, sexo, email, data_cadastro)
+
+Endereco(#id_endereco, #&id_cliente, tipo, logradouro, numero, bairro, complemento, cidade, estado, cep)
+
+Cupom(#id_cupom, codigo, valor, tipo_desconto, validade, qtd_usadas, qtd_usos_permitidos)
+
+Pedido(#id_pedido, numero, data_hora, status, subtotal, frete, total, desconto, &id_cupom, &id_cliente_entrega, &id_endereco_entrega)
+
+Item_Pedido(#&id_pedido, #&sku, quantidade)
+
+Item_Carrinho(#&id_cliente, #&sku, quantidade)
+
+Avaliacao(#&id_cliente, #&sku, nota, comentario, data)
+
+Pagamento(#id_pagamento, #&id_pedido, tipo, dados_especif, num_parcelas, valor_parcelas)
+
+Evento_Entrega(#id_evento, #&id_pedido, tipo_evento, data_hora)
+
+
+
