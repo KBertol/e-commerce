@@ -277,8 +277,12 @@ LANGUAGE plpgsql;
 CREATE TRIGGER trg_recalcular_sub_total_pedido
 AFTER INSERT OR UPDATE id_pedido ON Item_Pedido
 FOR EACH ROW
-EXECUTE FUNCTION recalcular_sub_total_pedido();
+EXECUTE FUNCTION recalcular_sub_total();
 
+CREATE TRIGGER trg_recalcular_desconto_cupom
+AFTER UPDATE OF id_cupom ON Pedido
+FOR EACH ROW
+EXECUTE FUNCTION recalcular_sub_total();
 
 /*B) Impedir variação de variação — bloquear que um produto cujo sku_produto
 _principal já é preenchido (ou seja, que já é uma variação) seja apontado 
