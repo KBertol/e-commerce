@@ -221,6 +221,44 @@ um Item_Pedido é inserido, alterado ou removido, recalcular subtotal
 É o único que faz agregação (soma de várias linhas), o que nenhum dos 6 
 atuais faz, e resolve uma inconsistência real: hoje nada impede o subtotal 
 do Pedido ficar dessincronizado dos itens de fato inseridos.*/
+CREATE OR REPLACE FUNCTION recalcular_sub_total_pedido()
+RETURNS TRIGGER AS
+$$
+DECLARE
+	v_subtotal NUMERIC;
+	v_id_pedido INTEGER;
+BEGIN
+	IF TG_OP = 'DELETE' THEN
+		v_id_pedido := OLD.id_pedido;
+	ELSE
+		v_id_pedido := NEW.id_pedido;
+	END IF;
+
+	SELECT COALESCE(SUM(ip.quantidade * p.preco_venda), 0)
+	INTO v_subtotal
+	FROM Item_Pedido ip
+	JOIN Produto p ON p.sku = ip.sku
+	WHERE ip.id_pedido = v_id_pedido;
+
+	UPDATE Pedido
+	SET subtotal = v_subtotal,
+	    total = v_subtotal + COALESCE(frete, 0) - COALESCE(desconto, 0)
+	WHERE id_pedido = v_id_pedido;
+
+	IF TG_OP = 'DELETE' THEN
+		RETURN OLD;
+	ELSE
+		RETURN NEW;
+	END IF;
+END;
+$$
+LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_recalcular_sub_total_pedido
+AFTER INSERT OR UPDATE id_pedido ON Item_Pedido
+FOR EACH ROW
+EXECUTE FUNCTION recalcular_sub_total_pedido();
+
 
 /*B) Impedir variação de variação — bloquear que um produto cujo sku_produto
 _principal já é preenchido (ou seja, que já é uma variação) seja apontado 
