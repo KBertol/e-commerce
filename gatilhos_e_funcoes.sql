@@ -227,22 +227,42 @@ $$
 DECLARE
 	v_subtotal NUMERIC;
 	v_id_pedido INTEGER;
+	v_id_cupom INTEGER;
+	v_tipo_desconto VARCHAR(50);
+	v_valor_cupom NUMERIC;
+	v_desconto NUMERIC;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
 		v_id_pedido := OLD.id_pedido;
 	ELSE
 		v_id_pedido := NEW.id_pedido;
 	END IF;
+	
+	SELECT id_cupom INTO v_id_cupom 
+	FROM Pedido WHERE id_pedido = v_id_pedido;
 
 	SELECT COALESCE(SUM(ip.quantidade * p.preco_venda), 0)
 	INTO v_subtotal
 	FROM Item_Pedido ip
 	JOIN Produto p ON p.sku = ip.sku
 	WHERE ip.id_pedido = v_id_pedido;
+	
+	IF v_id_cupom IS NOT NULL THEN
+		SELECT tipo_desconto, valor INTO v_tipo_desconto, v_valor_cupom
+		FROM Cupom WHERE id_cupom = v_id_cupom;
+
+		IF v_tipo_desconto = 'percentual' THEN
+			v_desconto := v_subtotal * (v_valor_cupom / 100);
+		ELSE
+			v_desconto := v_valor_cupom;
+		END IF;
+	ELSE
+		v_desconto := 0;
+	END IF;
 
 	UPDATE Pedido
 	SET subtotal = v_subtotal,
-	    total = v_subtotal + COALESCE(frete, 0) - COALESCE(desconto, 0)
+	    total = v_subtotal + COALESCE(frete, 0) - v_desconto
 	WHERE id_pedido = v_id_pedido;
 
 	IF TG_OP = 'DELETE' THEN
