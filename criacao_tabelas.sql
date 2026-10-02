@@ -77,7 +77,7 @@ CREATE TABLE Pedido(
 	id_pedido SERIAL PRIMARY KEY,
 	numero INTEGER,
 	data_hora TIMESTAMP,
-	status VARCHAR(30),
+	status VARCHAR(30), -- aguardando_pagamento → pago → em_separacao → enviado → entregue (ou 	cancelado, que pode ocorrer a qualquer momento)
 	subtotal NUMERIC,
 	frete NUMERIC,
 	total NUMERIC,

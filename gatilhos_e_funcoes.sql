@@ -1,6 +1,6 @@
 --gatilhos e funções do e-commerce 
 
---01 VITOR: Avaliação só de quem comprou 
+--01: Avaliação só de quem comprou 
 /*bloqueamos INSERT em Avaliacao se não existir 
 um Item_Pedido (via Pedido com status entregue) daquele sku pra aquele 
 id_cliente.*/
@@ -9,7 +9,6 @@ RETURNS TRIGGER AS
 $$
 DECLARE
 BEGIN
-
 	IF NOT EXISTS (
 		SELECT 1 FROM Item_Pedido ip
 		JOIN Pedido p ON ip.id_pedido = p.id_pedido
@@ -28,7 +27,7 @@ BEFORE INSERT ON Avaliacao
 FOR EACH ROW
 EXECUTE FUNCTION verifica_avaliacao();
 
---02 KARLA: Cupom válido e com saldo de uso
+--02: Cupom válido e com saldo de uso
 /*antes de aceitar um id_cupom num Pedido, checamos validade >= hoje e 
 qtd_usadas < qtd_usos_permitidos.*/
 CREATE OR REPLACE FUNCTION validade_cupom()
@@ -75,7 +74,7 @@ BEFORE INSERT OR UPDATE OF id_cupom ON Pedido
 FOR EACH ROW
 EXECUTE FUNCTION validade_cupom();
 
---03 VITOR: Estoque suficiente
+--03: Estoque suficiente
 /*bloquear INSERT em Item_Pedido se quantidade pedida > Produto.qtde_estoque 
 disponível e decrementar se puder.*/
 CREATE OR REPLACE FUNCTION verifica_e_baixa_estoque()
@@ -107,44 +106,51 @@ BEFORE INSERT ON Item_Pedido
 FOR EACH ROW
 EXECUTE FUNCTION verifica_e_baixa_estoque();
 
---04 KARLA: Baixa de estoque automática 
+--04: Baixa de estoque automática 
 /*quando um pedido muda de status para 'cancelado', devolve ao estoque
-a quantidade de cada item que estava naquele pedido.*/
-CREATE OR REPLACE FUNCTION atualiza_estoque_cancelamento()
+a quantidade de cada item que estava naquele pedido e repõe o cupom se usado.*/
+CREATE OR REPLACE FUNCTION reverte_pedido_cancelado()
 RETURNS TRIGGER AS 
 $$
 DECLARE
 	r RECORD;
 BEGIN
 	IF NEW.status = 'cancelado' AND OLD.status <> 'cancelado' THEN
+		-- devolução do estoque
 		FOR r IN SELECT sku, quantidade FROM Item_Pedido
 		WHERE id_pedido = NEW.id_pedido
 		LOOP
 			UPDATE Produto SET qtde_estoque = qtde_estoque + r.quantidade
 			WHERE sku = r.sku;
 		END LOOP;
+		
+		--devolução do cupom
+		IF NEW.id_cupom IS NOT NULL THEN 
+			UPDATE Cupom SET qtd_usadas = qtd_usadas - 1
+			WHERE id_cupom = NEW.id_cupom;
+		END IF;
 	END IF;
 
 	RETURN NEW;
 END;
 $$
 LANGUAGE plpgsql;
-CREATE TRIGGER trg_atualiza_estoque_cancelamento
+CREATE TRIGGER trg_reverte_pedido_cancelado
 AFTER UPDATE OF status ON Pedido
 FOR EACH ROW
-EXECUTE FUNCTION atualiza_estoque_cancelamento();
+EXECUTE FUNCTION reverte_pedido_cancelado();
 
 
---05 KARLA: Histórico de preço automático
+--05: Histórico de preço automático
 /*sempre que Produto.preco_venda for alterado (UPDATE), inserimos automaticamente 
 uma linha em Historico_Preco com a data de vigência.*/
 CREATE OR REPLACE FUNCTION adiciona_historico_automatico()
 RETURNS TRIGGER AS 
 $$
 BEGIN
-	IF NEW.preco_venda IS DISTINCT FROM OLD.preco_venda THEN
+	IF TG_OP = 'INSERT' OR NEW.preco_venda IS DISTINCT FROM OLD.preco_venda THEN
 		INSERT INTO Historico_Preco(data_vigencia, sku, preco)
-		VALUES(CURRENT_DATE, NEW.sku, NEW.preco_venda);
+		VALUES (CURRENT_DATE, NEW.sku, NEW.preco_venda);
 	END IF;
 
 	RETURN NEW;
@@ -152,20 +158,25 @@ END;
 $$
 LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_adiciona_historico_automatico
+CREATE TRIGGER trg_adiciona_historico_insert
+AFTER INSERT ON Produto
+FOR EACH ROW
+EXECUTE FUNCTION adiciona_historico_automatico();
+
+CREATE TRIGGER trg_adiciona_historico_update
 AFTER UPDATE OF preco_venda ON Produto
 FOR EACH ROW
 EXECUTE FUNCTION adiciona_historico_automatico();
 
---06 VITOR: Status do pedido reagindo a eventos de entrega
+
+--06: Status do pedido reagindo a eventos de entrega
 /*ao inserir um novo EventoEntrega com tipo_evento = 'entregue', 
 atualizamos automaticamente Pedido.status para entregue.*/
 CREATE OR REPLACE FUNCTION atualiza_status_pedido()
 RETURNS TRIGGER AS 
 $$
-DECLARE
 BEGIN
-	UPDATE Pedido SET status = 'entregue' WHERE NEW.id_pedido = id_pedido;
+	UPDATE Pedido SET status = 'entregue' WHERE id_pedido = NEW.id_pedido;
 	RETURN NEW;
 END;
 $$
@@ -184,6 +195,7 @@ RETURNS TRIGGER AS
 $$
 DECLARE
 	v_sku_principal INT;
+	v_categoria_principal INT;
 BEGIN
 	IF NEW.sku_produto_principal IS NULL THEN
 		RETURN NEW;
@@ -194,7 +206,7 @@ BEGIN
 			NEW.sku;
 	END IF;
 
-	SELECT sku_produto_principal INTO v_sku_principal
+	SELECT sku_produto_principal, id_categoria INTO v_sku_principal, v_categoria_principal
 	FROM Produto
 	WHERE sku = NEW.sku_produto_principal;
 
@@ -203,6 +215,11 @@ BEGIN
 			NEW.sku_produto_principal, v_sku_principal;
 	END IF;
 
+	IF NEW.id_categoria <> v_categoria_principal THEN
+		RAISE EXCEPTION 'A variação deve pertencer a mesma categoria % do produto principal', 
+			v_categoria_principal;
+	END IF; 
+	
 	RETURN NEW;
 END;
 $$
@@ -213,15 +230,10 @@ BEFORE INSERT OR UPDATE OF sku_produto_principal ON Produto
 FOR EACH ROW
 EXECUTE FUNCTION verifica_variacao_produto();
 
---sugestões extras de trigger 
-
-/*A) Recalcular Pedido.subtotal/total a partir dos itens — toda vez que 
-um Item_Pedido é inserido, alterado ou removido, recalcular subtotal 
-(soma de quantidade × preço dos itens) e total do pedido correspondente. 
-É o único que faz agregação (soma de várias linhas), o que nenhum dos 6 
-atuais faz, e resolve uma inconsistência real: hoje nada impede o subtotal 
-do Pedido ficar dessincronizado dos itens de fato inseridos.*/
-CREATE OR REPLACE FUNCTION recalcular_sub_total_pedido()
+--08: Recalcular Pedido.subtotal/total a partir dos itens
+/*toda vez que um Item_Pedido é inserido, alterado ou removido, recalcular subtotal 
+(soma de quantidade × preço dos itens) e total do pedido correspondente.*/
+CREATE OR REPLACE FUNCTION recalcular_sub_total()
 RETURNS TRIGGER AS
 $$
 DECLARE
@@ -275,24 +287,72 @@ $$
 LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_recalcular_sub_total_pedido
-AFTER INSERT OR UPDATE id_pedido ON Item_Pedido
+AFTER INSERT OR UPDATE OF quantidade OR DELETE ON Item_Pedido
 FOR EACH ROW
 EXECUTE FUNCTION recalcular_sub_total();
 
 CREATE TRIGGER trg_recalcular_desconto_cupom
 AFTER UPDATE OF id_cupom ON Pedido
 FOR EACH ROW
+WHEN (NEW.id_cupom IS DISTINCT FROM OLD.id_cupom)
 EXECUTE FUNCTION recalcular_sub_total();
 
-/*B) Impedir variação de variação — bloquear que um produto cujo sku_produto
-_principal já é preenchido (ou seja, que já é uma variação) seja apontado 
-como sku_produto_principal de outro produto. Isso evita um encadeamento 
-tipo "variação da variação", que não faz sentido no seu modelo (reflete 
-bem a discussão que vocês tiveram sobre o autorrelacionamento de Produto).*/
+-- 09: Impedir retrocesso de status do pedido
+/* bloquear um UPDATE que tente voltar status de 'entregue' pra 'pago', por exemplo (ou de qualquer estado "mais avançado" pra um "mais atrás" no fluxo aguardando_pagamento → pago → em_separacao → enviado → entregue, com cancelado podendo ocorrer a qualquer momento).*/
+CREATE OR REPLACE FUNCTION impede_retrocesso_status_pedido()
+RETURNS TRIGGER AS
+$$
+DECLARE
+	v_status_antigo INTEGER;
+	v_novo_status INTEGER;
+BEGIN
+	IF OLD.status = NEW.status THEN 
+		RETURN NEW;
+	END IF;
+	
+	IF OLD.status IN ('entregue', 'cancelado') THEN 
+		RAISE EXCEPTION 'Pedido % já esta em estado final, não pode alterar status %',
+			NEW.id_pedido, OLD.status;
+	END IF;
+	
+	IF NEW.status = 'cancelado' THEN 
+		RETURN NEW;
+	END IF;
+	
+	v_status_antigo := CASE OLD.status
+		WHEN 'aguardando_pagamento' THEN 1
+		WHEN 'pago' THEN 2
+		WHEN 'em_separacao' THEN 3
+		WHEN 'enviado' THEN 4
+		WHEN 'entregue' THEN 5
+		ELSE NULL
+	END;
+	
+	v_novo_status := CASE NEW.status
+		WHEN 'aguardando_pagamento' THEN 1
+		WHEN 'pago' THEN 2
+		WHEN 'em_separacao' THEN 3
+		WHEN 'enviado' THEN 4
+		WHEN 'entregue' THEN 5
+		ELSE NULL
+	END;
+	
+	IF v_status_antigo IS NULL OR v_novo_status IS NULL THEN 
+		RAISE EXCEPTION 'Status % ou % é invalido', OLD.status, NEW.status;
+	END IF;
+	
+	IF v_novo_status < v_status_antigo THEN 
+		RAISE EXCEPTION 'Não é possível retroceder o status do pedido % de % para %',
+			NEW.id_pedido, OLD.status, NEW.status;
+	END IF;
+	
+	RETURN NEW;
+END;
+$$
+LANGUAGE plpgsql;
 
-/*C) Impedir retrocesso de status do pedido — bloquear um UPDATE que tente 
-voltar status de 'entregue' pra 'pago', por exemplo (ou de qualquer estado 
-"mais avançado" pra um "mais atrás" no fluxo aguardando_pagamento → pago → 
-em_separacao → enviado → entregue, com cancelado podendo ocorrer a qualquer 
-momento). Complementa bem o que o 06 já faz (avançar o status via evento 
-de entrega), garantindo que ninguém desfaça esse avanço por engano.*/
+CREATE TRIGGER trg_impede_retrocesso_status_pedido
+BEFORE UPDATE OF status ON Pedido
+FOR EACH ROW
+EXECUTE FUNCTION impede_retrocesso_status_pedido();
+
