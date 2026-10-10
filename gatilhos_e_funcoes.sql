@@ -151,6 +151,7 @@ BEGIN
 	IF TG_OP = 'INSERT' OR NEW.preco_venda IS DISTINCT FROM OLD.preco_venda THEN
 		INSERT INTO Historico_Preco(data_vigencia, sku, preco)
 		VALUES (CURRENT_DATE, NEW.sku, NEW.preco_venda);
+		ON CONFLICT (data_vigencia, sku) DO UPDATE SET preco = EXCLUDED.preco;
 	END IF;
 
 	RETURN NEW;
@@ -264,7 +265,7 @@ BEGIN
 		FROM Cupom WHERE id_cupom = v_id_cupom;
 
 		IF v_tipo_desconto = 'percentual' THEN
-			v_desconto := v_subtotal * (v_valor_cupom / 100);
+			v_desconto := ROUND(v_subtotal * (v_valor_cupom / 100), 2);
 		ELSE
 			v_desconto := v_valor_cupom;
 		END IF;
@@ -274,6 +275,7 @@ BEGIN
 
 	UPDATE Pedido
 	SET subtotal = v_subtotal,
+	    desconto = v_desconto,
 	    total = v_subtotal + COALESCE(frete, 0) - v_desconto
 	WHERE id_pedido = v_id_pedido;
 
