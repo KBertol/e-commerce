@@ -102,7 +102,7 @@ INSERT INTO Historico_Preco (data_vigencia, sku, preco) VALUES
 ('2026-06-01', 15, 279.90);
 
 -- 8) CARRINHO_ITEM (itens que ainda não viraram pedido)
-INSERT INTO Carrinho_Item (id_cliente, sku, quantidade) VALUES
+INSERT INTO Item_carrinho (id_cliente, sku, quantidade) VALUES
 (4, 2,  1),
 (4, 14, 2),
 (5, 15, 1),

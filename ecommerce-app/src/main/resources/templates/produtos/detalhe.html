@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Produto')}"></head>
+<body>
+<nav th:replace="~{fragments :: navbar('produtos')}"></nav>
+
+<main class="container pb-5">
+    <a class="text-decoration-none" th:href="@{/produtos}"><i class="bi bi-arrow-left me-1"></i>Voltar ao catálogo</a>
+
+    <div th:replace="~{fragments :: alertas}"></div>
+
+    <div class="row g-4 mt-1">
+        <div class="col-lg-7">
+            <div class="card card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h1 class="h4 mb-1" th:text="${produto.nome}"></h1>
+                        <div class="text-muted">SKU <span th:text="${produto.sku}"></span> · <span th:text="${produto.categoriaNome}"></span></div>
+                    </div>
+                    <span class="badge" th:classappend="${produto.qtdeEstoque == 0} ? 'text-bg-danger' : 'text-bg-success'"
+                          th:text="${produto.qtdeEstoque} + ' em estoque'"></span>
+                </div>
+
+                <p class="mt-3 mb-2" th:text="${produto.descricao}"></p>
+
+                <div class="mb-3" th:if="${produto.variacao}">
+                    <span class="badge text-bg-secondary">variação</span>
+                    de <a th:href="@{/produtos/{sku}(sku=${produto.skuProdutoPrincipal})}" th:text="${produto.principalNome}"></a>
+                </div>
+
+                <div class="fs-4 mb-3">
+                    <span th:if="${produto.emPromocao}" class="preco-antigo me-2"
+                          th:text="'R$ ' + ${#numbers.formatDecimal(produto.precoVenda, 1, 'POINT', 2, 'COMMA')}"></span>
+                    <strong th:text="'R$ ' + ${#numbers.formatDecimal(produto.precoComDesconto, 1, 'POINT', 2, 'COMMA')}"></strong>
+                    <span th:if="${produto.emPromocao}" class="badge text-bg-warning ms-1"
+                          th:text="${#numbers.formatDecimal(produto.desconto, 1, 0)} + '% off'"></span>
+                </div>
+
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Marca</dt>
+                    <dd class="col-sm-8" th:text="${produto.marca} ?: '—'"></dd>
+                    <dt class="col-sm-4">Cor</dt>
+                    <dd class="col-sm-8" th:text="${produto.cor} ?: '—'"></dd>
+                    <dt class="col-sm-4">Tamanho</dt>
+                    <dd class="col-sm-8" th:text="${produto.tamanho != null} ? ${produto.tamanho.stripTrailingZeros().toPlainString()} : '—'"></dd>
+                    <dt class="col-sm-4">Peso</dt>
+                    <dd class="col-sm-8" th:text="${produto.peso != null} ? ${produto.peso} + ' kg' : '—'"></dd>
+                    <dt class="col-sm-4">Dimensões (A × L × P)</dt>
+                    <dd class="col-sm-8"
+                        th:text="${produto.altura != null and produto.largura != null and produto.profundidade != null}
+                                 ? ${produto.altura} + ' × ' + ${produto.largura} + ' × ' + ${produto.profundidade} + ' cm' : '—'"></dd>
+                    <dt class="col-sm-4">Preço de custo</dt>
+                    <dd class="col-sm-8" th:text="'R$ ' + ${#numbers.formatDecimal(produto.precoCusto, 1, 'POINT', 2, 'COMMA')}"></dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card card-body">
+                <h2 class="h6 text-uppercase text-muted">Histórico de preços</h2>
+                <table class="table table-sm mb-0">
+                    <thead>
+                    <tr><th>Vigência desde</th><th class="text-end">Preço</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="h : ${historico}">
+                        <td th:text="${#temporals.format(h.dataVigencia(), 'dd/MM/yyyy')}"></td>
+                        <td class="text-end" th:text="'R$ ' + ${#numbers.formatDecimal(h.preco(), 1, 'POINT', 2, 'COMMA')}"></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(historico)}">
+                        <td colspan="2" class="text-muted">Sem registros.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

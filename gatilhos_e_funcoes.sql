@@ -150,7 +150,7 @@ $$
 BEGIN
 	IF TG_OP = 'INSERT' OR NEW.preco_venda IS DISTINCT FROM OLD.preco_venda THEN
 		INSERT INTO Historico_Preco(data_vigencia, sku, preco)
-		VALUES (CURRENT_DATE, NEW.sku, NEW.preco_venda);
+		VALUES (CURRENT_DATE, NEW.sku, NEW.preco_venda)
 		ON CONFLICT (data_vigencia, sku) DO UPDATE SET preco = EXCLUDED.preco;
 	END IF;
 

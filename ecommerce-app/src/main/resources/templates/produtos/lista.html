@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Produtos')}"></head>
+<body>
+<nav th:replace="~{fragments :: navbar('produtos')}"></nav>
+
+<main class="container pb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0">Produtos</h1>
+        <a class="btn btn-primary" th:href="@{/produtos/novo}"><i class="bi bi-plus-lg me-1"></i>Novo produto</a>
+    </div>
+
+    <div th:replace="~{fragments :: alertas}"></div>
+
+    <form class="row g-2 mb-3" method="get" th:action="@{/produtos}">
+        <div class="col-md-4">
+            <select name="categoria" class="form-select">
+                <option value="">Todas as categorias</option>
+                <option th:each="c : ${categorias}"
+                        th:value="${c.idCategoria}"
+                        th:text="${c.nomeCompleto}"
+                        th:selected="${c.idCategoria == categoriaSelecionada}"></option>
+            </select>
+        </div>
+        <div class="col-md-5">
+            <input type="text" name="busca" class="form-control" placeholder="Buscar pelo nome" th:value="${busca}">
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-outline-secondary w-100"><i class="bi bi-search me-1"></i>Filtrar</button>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>SKU</th>
+                    <th>Produto</th>
+                    <th>Categoria</th>
+                    <th>Marca</th>
+                    <th>Preço</th>
+                    <th>Estoque</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${produtos}">
+                    <td th:text="${p.sku}"></td>
+                    <td>
+                        <a class="fw-semibold text-decoration-none" th:href="@{/produtos/{sku}(sku=${p.sku})}" th:text="${p.nome}"></a>
+                        <span th:if="${p.variacao}" class="badge text-bg-secondary ms-1">variação</span>
+                        <div class="small text-muted" th:if="${p.cor != null or p.tamanho != null}">
+                            <span th:if="${p.cor != null}" th:text="${p.cor}"></span>
+                            <span th:if="${p.tamanho != null}" th:text="'· tam. ' + ${p.tamanho.stripTrailingZeros().toPlainString()}"></span>
+                        </div>
+                    </td>
+                    <td th:text="${p.categoriaNome}"></td>
+                    <td th:text="${p.marca}"></td>
+                    <td class="text-nowrap">
+                        <span th:if="${p.emPromocao}" class="preco-antigo d-block"
+                              th:text="'R$ ' + ${#numbers.formatDecimal(p.precoVenda, 1, 'POINT', 2, 'COMMA')}"></span>
+                        <strong th:text="'R$ ' + ${#numbers.formatDecimal(p.precoComDesconto, 1, 'POINT', 2, 'COMMA')}"></strong>
+                        <span th:if="${p.emPromocao}" class="badge text-bg-warning ms-1"
+                              th:text="${#numbers.formatDecimal(p.desconto, 1, 0)} + '% off'"></span>
+                    </td>
+                    <td>
+                        <span class="badge" th:classappend="${p.qtdeEstoque == 0} ? 'text-bg-danger' : 'text-bg-success'"
+                              th:text="${p.qtdeEstoque}"></span>
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-dark" th:href="@{/produtos/{sku}(sku=${p.sku})}">Detalhes</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(produtos)}">
+                    <td colspan="7" class="text-center text-muted py-4">Nenhum produto encontrado.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+</body>
+</html>
