@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SELECT Shop</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="estilo.css" rel="stylesheet">
+</head>
+<body>
+<nav class="navbar navbar-expand navbar-dark barra-topo mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="index.html">SELECT Shop</a>
+        <div class="navbar-nav">
+            <a class="nav-link" href="index.html">Produtos</a>
+            <a class="nav-link" href="clientes.html">Clientes</a>
+            <a class="nav-link" href="pedidos.html">Pedidos</a>
+        </div>
+    </div>
+</nav>
+
+<main class="container pb-5">
+    <h1 class="h3 mb-3" id="titulo">Novo produto</h1>
+    <div id="alertas"></div>
+
+    <form id="formulario" class="card card-body">
+        <div class="row g-3">
+            <div class="col-md-8"><label class="form-label">Nome *</label>
+                <input class="form-control" id="nome" maxlength="100" required></div>
+            <div class="col-md-4"><label class="form-label">Marca</label>
+                <input class="form-control" id="marca" maxlength="50"></div>
+            <div class="col-md-8"><label class="form-label">Descrição (até 100 caracteres)</label>
+                <input class="form-control" id="descricao" maxlength="100"></div>
+            <div class="col-md-4"><label class="form-label">Categoria *</label>
+                <select class="form-select" id="id_categoria" required></select></div>
+
+            <div class="col-md-3"><label class="form-label">Preço de custo (R$) *</label>
+                <input type="number" step="0.01" min="0" class="form-control" id="preco_custo" required></div>
+            <div class="col-md-3"><label class="form-label">Preço de venda (R$) *</label>
+                <input type="number" step="0.01" min="0.01" class="form-control" id="preco_venda" required></div>
+            <div class="col-md-3"><label class="form-label">Desconto (%)</label>
+                <input type="number" step="0.01" min="0" max="100" class="form-control" id="desconto"></div>
+            <div class="col-md-3"><label class="form-label">Estoque *</label>
+                <input type="number" step="1" min="0" class="form-control" id="qtde_estoque" required></div>
+
+            <div class="col-md-3"><label class="form-label">Peso (kg)</label>
+                <input type="number" step="0.001" min="0" class="form-control" id="peso"></div>
+            <div class="col-md-3"><label class="form-label">Altura (cm)</label>
+                <input type="number" step="0.01" min="0" class="form-control" id="altura"></div>
+            <div class="col-md-3"><label class="form-label">Largura (cm)</label>
+                <input type="number" step="0.01" min="0" class="form-control" id="largura"></div>
+            <div class="col-md-3"><label class="form-label">Profundidade (cm)</label>
+                <input type="number" step="0.01" min="0" class="form-control" id="profundidade"></div>
+
+            <div class="col-md-6"><label class="form-label">É variação de qual produto? (opcional)</label>
+                <select class="form-select" id="sku_produto_principal"></select></div>
+            <div class="col-md-3"><label class="form-label">Tamanho</label>
+                <input type="number" step="0.5" min="0" class="form-control" id="tamanho"></div>
+            <div class="col-md-3"><label class="form-label">Cor</label>
+                <input class="form-control" id="cor" maxlength="50"></div>
+        </div>
+        <div class="mt-4 d-flex gap-2">
+            <button class="btn btn-primary">Salvar</button>
+            <a class="btn btn-outline-secondary" href="index.html">Cancelar</a>
+        </div>
+    </form>
+</main>
+
+<script src="app.js"></script>
+<script>
+// Ids dos campos do formulário. 
+const CAMPOS = ["nome", "marca", "descricao", "id_categoria", "preco_custo", "preco_venda", "desconto",
+                "qtde_estoque", "peso", "altura", "largura", "profundidade",
+                "sku_produto_principal", "tamanho", "cor"];
+
+const sku = new URLSearchParams(location.search).get("sku");  
+
+async function iniciar() {
+    try {
+        // preenche as duas caixas de seleção com dados da API
+        const categorias = await api("/api/categorias");
+        document.getElementById("id_categoria").innerHTML = '<option value="">Selecione...</option>' +
+            categorias.map(c => `<option value="${c.id_categoria}">${c.nome_pai ? esc(c.nome_pai) + " › " : ""}${esc(c.nome)}</option>`).join("");
+
+        const principais = await api("/api/produtos/principais?excluir=" + (sku || 0));
+        document.getElementById("sku_produto_principal").innerHTML = '<option value="">Produto independente</option>' +
+            principais.map(p => `<option value="${p.sku}">${p.sku} · ${esc(p.nome)}</option>`).join("");
+
+        if (sku) {                                              // edição: carrega o produto e preenche os campos
+            document.getElementById("titulo").textContent = "Editar produto " + sku;
+            preencherCampos(CAMPOS, await api(`/api/produtos/${sku}`));
+        }
+    } catch (erro) {
+        mostrarAlerta("danger", erro.message);
+    }
+}
+
+// Quando clica em "Salvar": envia os dados para a API (POST = criar, PUT = atualizar).
+document.getElementById("formulario").addEventListener("submit", async (evento) => {
+    evento.preventDefault();                                    // impede o navegador de recarregar a página
+    try {
+        const dados = lerCampos(CAMPOS);
+        const resposta = sku ? await api(`/api/produtos/${sku}`, "PUT", dados)
+                             : await api("/api/produtos", "POST", dados);
+        irPara(`produto.html?sku=${resposta.sku}`, "Produto salvo com sucesso.");
+    } catch (erro) {
+        mostrarAlerta("danger", erro.message);                  // mostra a mensagem do servidor (regra ou gatilho)
+    }
+});
+
+iniciar();
+</script>
+</body>
+</html>

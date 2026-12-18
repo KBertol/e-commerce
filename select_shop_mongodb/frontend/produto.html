@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SELECT Shop</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="estilo.css" rel="stylesheet">
+</head>
+<body>
+<nav class="navbar navbar-expand navbar-dark barra-topo mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="index.html">SELECT Shop</a>
+        <div class="navbar-nav">
+            <a class="nav-link" href="index.html">Produtos</a>
+            <a class="nav-link" href="clientes.html">Clientes</a>
+            <a class="nav-link" href="pedidos.html">Pedidos</a>
+        </div>
+    </div>
+</nav>
+
+<main class="container pb-5">
+    <a href="index.html">&larr; Voltar aos produtos</a>
+    <div id="alertas" class="mt-3"></div>
+    <div id="conteudo" class="mt-3"></div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const sku = new URLSearchParams(location.search).get("sku");   
+
+async function carregar() {
+    mostrarMensagemDaURL();
+    try {
+        const p = await api(`/api/produtos/${sku}`);          // produto + variações + histórico de preços
+        const emPromocao = p.desconto > 0;
+
+        document.getElementById("conteudo").innerHTML = `
+            <div class="row g-4">
+                <div class="col-md-5">
+                    <div class="imagem">
+                        ${emPromocao ? `<span class="selo">${Math.round(p.desconto)}% OFF</span>` : ""}
+                        ${p.foto_url ? `<img src="${esc(p.foto_url)}" alt="" onerror="this.remove()">` : ""}
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    ${p.sku_produto_principal ? `<p><span class="badge text-bg-secondary">variação</span>
+                        de <a href="produto.html?sku=${p.sku_produto_principal}">${esc(p.principal_nome)}</a></p>` : ""}
+                    <h1 class="h3">${esc(p.nome)}</h1>
+                    <p class="text-muted">SKU ${p.sku} · ${esc(p.categoria_nome)}</p>
+                    <p class="fs-3 mb-1"><strong>${moeda(p.preco_com_desconto)}</strong>
+                        ${emPromocao ? `<span class="preco-antigo">${moeda(p.preco_venda)}</span>` : ""}</p>
+                    ${emPromocao ? `<p class="economia">Economize ${moeda(p.preco_venda - p.preco_com_desconto)}</p>` : ""}
+                    <p>${p.variacoes.length ? "Escolha uma variação abaixo." : p.qtde_estoque + " em estoque"}</p>
+                    ${p.ativo ? `
+                        <a class="btn btn-sm btn-outline-secondary" href="produto-form.html?sku=${p.sku}">Editar</a>
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluir()">Excluir</button>`
+                      : '<div class="alert alert-secondary">Este produto foi excluído.</div>'}
+                    <p class="mt-3">${esc(p.descricao)}</p>
+                    <table class="table table-sm w-auto">
+                        <tr><th class="pe-4">Marca</th><td>${esc(p.marca) || "—"}</td></tr>
+                        <tr><th>Cor</th><td>${esc(p.cor) || "—"}</td></tr>
+                        <tr><th>Tamanho</th><td>${p.tamanho ?? "—"}</td></tr>
+                        <tr><th>Peso</th><td>${p.peso ? p.peso + " kg" : "—"}</td></tr>
+                        <tr><th>Preço de custo</th><td>${moeda(p.preco_custo)}</td></tr>
+                    </table>
+                </div>
+            </div>
+
+            ${p.variacoes.length ? `
+                <h2 class="h5 mt-4">Variações</h2>
+                <table class="table table-sm table-hover">
+                    <thead><tr><th>SKU</th><th>Nome</th><th>Cor</th><th>Tamanho</th><th>Preço</th></tr></thead>
+                    <tbody>${p.variacoes.map(v => `<tr>
+                        <td>${v.sku}</td>
+                        <td><a href="produto.html?sku=${v.sku}">${esc(v.nome)}</a></td>
+                        <td>${esc(v.cor) || "—"}</td><td>${v.tamanho ?? "—"}</td>
+                        <td>${moeda(v.preco_com_desconto)}</td></tr>`).join("")}</tbody>
+                </table>` : ""}
+
+            <h2 class="h5 mt-4">Histórico de preços</h2>
+            <table class="table table-sm w-auto">
+                <thead><tr><th class="pe-5">Vigência desde</th><th class="text-end">Preço</th></tr></thead>
+                <tbody>${p.historico.map(h => `<tr><td>${dataBR(h.data_vigencia)}</td>
+                    <td class="text-end">${moeda(h.preco)}</td></tr>`).join("")}</tbody>
+            </table>`;
+    } catch (erro) {
+        mostrarAlerta("danger", erro.message);
+    }
+}
+
+async function excluir() {
+    if (!confirm("Excluir este produto?")) return;
+    try {
+        await api(`/api/produtos/${sku}`, "DELETE");
+        irPara("index.html", "Produto excluído.");
+    } catch (erro) {
+        mostrarAlerta("danger", erro.message);
+    }
+}
+
+carregar();
+</script>
+</body>
+</html>
